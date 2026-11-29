@@ -6,164 +6,185 @@
 
 #define MAX_N 20
 
-void generate_adjacency_matrix(int matrix[MAX_N][MAX_N], int n, int probability, int directed) {
-    int i, j;
+int generate_random_edges(int edges[MAX_N * MAX_N][2], int n, int probability, int directed) {
+    int i, j, e = 0;
 
-    for (i = 0; i < n; i++)
-        for (j = 0; j < n; j++)
-            matrix[i][j] = 0;
+    for (i = 0; i < n; i++) {
+        if ((rand() % 100 + 1) <= probability) {
+            edges[e][0] = i;
+            edges[e][1] = i;
+            e++;
+        }
+    }
 
     if (!directed) {
         for (i = 0; i < n; i++) {
-            if ((rand() % 100 + 1) <= probability) {
-                matrix[i][i] = 2;
-            }
-        }
-        for (i = 0; i < n; i++) {
             for (j = i + 1; j < n; j++) {
                 if ((rand() % 100 + 1) <= probability) {
-                    matrix[i][j] = 1;
-                    matrix[j][i] = 1;
+                    edges[e][0] = i;
+                    edges[e][1] = j;
+                    e++;
                 }
             }
         }
     }
     else {
         for (i = 0; i < n; i++) {
-            if ((rand() % 100 + 1) <= probability) {
-                matrix[i][i] = 1;
+            for (j = 0; j < n; j++) {
+                if (i == j) continue; // петли в 1 блоке
+                if ((rand() % 100 + 1) <= probability) {
+                    edges[e][0] = i;
+                    edges[e][1] = j;
+                    e++; // общ кол соз ребер
+                }
             }
         }
-        for (i = 0; i < n; i++) {
-            for (j = 0; j < n; j++) {
-                if (i == j) continue;
-                if ((rand() % 100 + 1) <= probability) {
-                    matrix[i][j] = 1;
-                }
+    }
+    return e;
+}
+
+void build_incidence_matrix(int inc[MAX_N][MAX_N * MAX_N], int edges[MAX_N * MAX_N][2], int num_edges, int n, int directed) {
+    int i, j;
+
+    for (i = 0; i < n; i++)
+        for (j = 0; j < num_edges; j++)
+            inc[i][j] = 0;
+
+    for (j = 0; j < num_edges; j++) {
+        int v1 = edges[j][0];
+        int v2 = edges[j][1];
+
+        if (v1 == v2) {
+            inc[v1][j] = 2;
+        }
+        else {
+            if (!directed) {
+                inc[v1][j] = 1;
+                inc[v2][j] = 1;
+            }
+            else {
+                inc[v1][j] = -1;
+                inc[v2][j] = 1;
             }
         }
     }
 }
 
-void print_matrix(int matrix[MAX_N][MAX_N], int n) {
+void print_incidence_matrix(int inc[MAX_N][MAX_N * MAX_N], int edges[MAX_N * MAX_N][2], int num_edges, int n, int directed) {
     int i, j;
+    printf("Матрица инцидентности%s:\n\n", directed ? " (ориентированный)" : "");
 
-    printf("\nМатрица смежности графа G:\n\n");
     printf("     ");
-    for (j = 0; j < n; j++)
-        printf("v%-2d ", j + 1);
+    for (j = 0; j < num_edges; j++)
+        printf("e%-2d ", j + 1);
     printf("\n");
 
     for (i = 0; i < n; i++) {
         printf("v%-2d |", i + 1);
-        for (j = 0; j < n; j++)
-            printf(" %d  ", matrix[i][j]);
+        for (j = 0; j < num_edges; j++)
+            printf(" %2d ", inc[i][j]);
         printf("\n");
     }
-    printf("\n");
 }
 
-int graph_size(int matrix[MAX_N][MAX_N], int n, int directed) {
-    int i, j, count = 0;
-
-    if (!directed) {
-        for (i = 0; i < n; i++)
-            count += matrix[i][i] / 2;
-        for (i = 0; i < n; i++)
-            for (j = i + 1; j < n; j++)
-                count += matrix[i][j];
-    }
-    else {
-        for (i = 0; i < n; i++)
-            for (j = 0; j < n; j++)
-                count += matrix[i][j];
-    }
-
-    return count;
-}
-
-void analyze_vertices(int matrix[MAX_N][MAX_N], int n, int directed) {
-    int i, j;
-    int isolated[MAX_N], terminal[MAX_N], dominating[MAX_N];
+void analyze_graph(int inc[MAX_N][MAX_N * MAX_N], int edges[MAX_N * MAX_N][2], int num_edges, int n, int directed) {
+    int i, j, u;
+    int isolated[MAX_N], terminal[MAX_N], dominating[MAX_N]; // ном верш
     int n_iso = 0, n_term = 0, n_dom = 0;
 
-    printf("Степени вершин:\n");
+    printf("2. Размер графа = %d\n\n", num_edges);
 
+    printf("3. Степени вершин:\n");
     for (i = 0; i < n; i++) {
-        if (!directed) {
-            int deg = 0;
-            int has_edges = 0;
+        int out_deg = 0, in_deg = 0, deg = 0;
+        int adj_out[MAX_N] = { 0 };
+        int adj_any[MAX_N] = { 0 };
 
-            for (j = 0; j < n; j++) {
-                if (i != j) {
-                    deg += matrix[i][j];
-                    has_edges += matrix[i][j];
-                }
+        for (j = 0; j < num_edges; j++) {
+            if (inc[i][j] == 0) continue;
+
+            int v1 = edges[j][0];
+            int v2 = edges[j][1];
+
+            if (v1 == v2) {
+                out_deg += 1;
+                in_deg += 1;
+                deg += 2;
             }
-            deg += 2 * matrix[i][i];
-
-            printf("  deg(v%d) = %d\n", i + 1, deg);
-
-            if (has_edges == 0) isolated[n_iso++] = i + 1;
-            else if (deg == 1) terminal[n_term++] = i + 1;
-
-            if (n > 1) {
-                int is_dom = 1;
-                for (j = 0; j < n; j++) {
-                    if (j == i) continue;
-                    if (matrix[i][j] == 0) { is_dom = 0; break; }
+            else {
+                if (!directed) {
+                    if (v1 == i) adj_any[v2] = 1;
+                    if (v2 == i) adj_any[v1] = 1;
+                    deg += 1;
                 }
-                if (is_dom) dominating[n_dom++] = i + 1;
+                else {
+                    if (v1 == i) {
+                        out_deg++;
+                        deg++;
+                        adj_out[v2] = 1;
+                        adj_any[v2] = 1;
+                    }
+                    if (v2 == i) {
+                        in_deg++;
+                        deg++;
+                        adj_any[v1] = 1;
+                    }
+                }
             }
         }
+
+        if (!directed) {
+            printf("   deg(v%d) = %d\n", i + 1, deg);
+        }
         else {
-            int out_deg = 0, in_deg = 0;
-            int has_edges = 0;
+            printf("   v%d: out = %d, in = %d, total = %d\n", i + 1, out_deg, in_deg, deg);
+        }
 
-            for (j = 0; j < n; j++) {
-                if (i != j) {
-                    out_deg += matrix[i][j];
-                    in_deg += matrix[j][i];
-                    has_edges += matrix[i][j] + matrix[j][i];
+        if (deg == 0)
+            isolated[n_iso++] = i + 1;
+        else if (deg == 1)
+            terminal[n_term++] = i + 1;
+
+        if (n > 1) {
+            int is_dom = 1;
+            for (u = 0; u < n; u++) {
+                if (u == i)continue;
+
+                if (!directed) {
+                    if (!adj_any[u]) { is_dom = 0; break; }
+                }
+                else {
+                    if (!adj_out[u]) { is_dom = 0; break; }
                 }
             }
-            out_deg += matrix[i][i];
-            in_deg += matrix[i][i];
-
-            printf("  v%d: out = %d, in = %d, total = %d\n",
-                i + 1, out_deg, in_deg, out_deg + in_deg);
-
-            if (has_edges == 0) isolated[n_iso++] = i + 1;
-            else if (out_deg + in_deg == 1) terminal[n_term++] = i + 1;
-
-            if (n > 1) {
-                int is_dom = 1;
-                for (j = 0; j < n; j++) {
-                    if (j == i) continue;
-                    if (matrix[i][j] == 0) { is_dom = 0; break; }
-                }
-                if (is_dom) dominating[n_dom++] = i + 1;
-            }
+            if (is_dom)
+                dominating[n_dom++] = i + 1;
         }
     }
 
-    printf("\nРезультаты анализа:\n");
+    printf("\nРезультаты поиска:\n");
 
-    printf("  Изолированные:");
+    printf("  Изолированные (deg=0):   ");
     if (n_iso == 0) printf("нет\n");
     else {
         for (i = 0; i < n_iso; i++) printf("v%d ", isolated[i]);
         printf("\n");
     }
 
-    printf("  Концевые:        ");
+    printf("  Концевые (deg=1):        ");
     if (n_term == 0) printf("нет\n");
     else {
         for (i = 0; i < n_term; i++) printf("v%d ", terminal[i]);
         printf("\n");
     }
 
-    printf("  Доминирующие:    ");
+    if (!directed) {
+        printf("  Доминирующие (смежны со всеми):  ");
+    }
+    else {
+        printf("  Доминирующие (дуги во все):      ");
+    }
+
     if (n_dom == 0) printf("нет\n");
     else {
         for (i = 0; i < n_dom; i++) printf("v%d ", dominating[i]);
@@ -176,20 +197,24 @@ int main(void) {
     SetConsoleCP(1251);
     setlocale(LC_ALL, "Russian");
 
-    int matrix[MAX_N][MAX_N];
-    int n, probability, size, directed;
+    int edges[MAX_N * MAX_N][2];
+    int incidence[MAX_N][MAX_N * MAX_N];
+    int num_edges;
+    int n, probability, directed;
 
     srand((unsigned)time(NULL));
 
+    printf("ЗАДАНИЕ 2\n\n");
+
     printf("Введите количество вершин графа (от 1 до %d): ", MAX_N);
     if (scanf_s("%d", &n) != 1 || n < 1 || n > MAX_N) {
-        printf("Ошибка: введите число от 1 до %d.\n", MAX_N);
+        printf("Ошибка ввода.\n");
         return 1;
     }
 
     printf("Введите вероятность появления ребра (от 0 до 100 %%): ");
     if (scanf_s("%d", &probability) != 1 || probability < 0 || probability > 100) {
-        printf("Ошибка: вероятность должна быть от 0 до 100.\n");
+        printf("Ошибка ввода.\n");
         return 1;
     }
 
@@ -203,16 +228,16 @@ int main(void) {
     }
     directed = (directed == 2);
 
-    generate_adjacency_matrix(matrix, n, probability, directed);
-    print_matrix(matrix, n);
+    num_edges = generate_random_edges(edges, n, probability, directed);
 
-    printf("Тип графа: %s\n", directed ? "ориентированный" : "неориентированный");
-    printf("Порядок графа (количество вершин) = %d\n", n);
-    size = graph_size(matrix, n, directed);
-    printf("Размер графа (количество %s)   = %d\n\n",
-        directed ? "дуг" : "ребер", size);
+    build_incidence_matrix(incidence, edges, num_edges, n, directed);
 
-    analyze_vertices(matrix, n, directed);
+    printf("\nПорядок графа (количество вершин) = %d\n\n", n);
+
+    printf("1. ");
+    print_incidence_matrix(incidence, edges, num_edges, n, directed);
+
+    analyze_graph(incidence, edges, num_edges, n, directed);
 
     return 0;
 }
